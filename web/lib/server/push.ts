@@ -1,4 +1,4 @@
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { db, getSetting, setSetting } from "./db";
 import { say } from "./lang";
 import { decrypt, encrypt } from "./secret";

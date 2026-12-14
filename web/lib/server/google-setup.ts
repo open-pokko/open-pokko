@@ -193,7 +193,7 @@ export async function connectGoogle(userId: number, config: any, serviceId: stri
       // Une confirmation en cours de route (mot de passe, code) : on attend l'utilisateur.
       if (page.login) continue;
       // Parti ailleurs (un lien d'aide) : on revient.
-      if (!page.address.startsWith(CONSOLE)) {
+      if (!page.address.startsWith(`${CONSOLE}/`)) {
         note(`  hors de la console (${page.address.slice(0, 80)}), retour`);
         await job("web_open", { url: step.url(project) });
         continue;
