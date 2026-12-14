@@ -4,7 +4,7 @@
 # Réglages → Mises à jour fait ensuite git pull + build + bascule sans recréer le conteneur.
 # Node 22.13+ pour node:sqlite.
 
-FROM node:22-bookworm-slim
+FROM node:26-bookworm-slim
 # Chromium est le navigateur des Poks.
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates chromium fonts-noto-color-emoji && rm -rf /var/lib/apt/lists/* \
   && git config --system safe.directory '*' \
