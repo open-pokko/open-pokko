@@ -2,7 +2,7 @@
 # L'image ne contient que l'outillage (Node, git). Au premier démarrage, le conteneur clone le dépôt
 # de la machine hôte dans un volume, compile et lance le superviseur (scripts/serve.mjs) :
 # Réglages → Mises à jour fait ensuite git pull + build + bascule sans recréer le conteneur.
-# Node 22.13+ pour node:sqlite.
+# Node 22.19+ pour node:sqlite.
 
 FROM node:22-bookworm-slim
 # Chromium est le navigateur des Poks.

@@ -124,7 +124,7 @@ Under Docker, this same supervisor is already running: there is nothing to start
 
 ## Without Docker
 
-You need Node.js 22.13 or later (SQLite is built into Node).
+You need Node.js 22.19 or later (SQLite is built into Node).
 
 ```bash
 cd web

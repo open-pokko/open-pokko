@@ -125,7 +125,7 @@ Sous Docker, c'est ce même superviseur qui tourne : rien à lancer à la main.
 
 ## Sans Docker
 
-Prérequis : Node.js 22.13 ou plus récent (SQLite intégré à Node).
+Prérequis : Node.js 22.19 ou plus récent (SQLite intégré à Node).
 
 ```bash
 cd web

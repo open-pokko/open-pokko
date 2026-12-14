@@ -9,4 +9,4 @@ npm run dev                  # http://127.0.0.1:3000
 npm run build && npm start   # production
 ```
 
-Needs Node 22.13+ (built-in SQLite).
+Needs Node 22.19+ (built-in SQLite).

@@ -5,7 +5,7 @@
 // Pour une mise à jour : git pull, npm ci si besoin, next build dans une nouvelle « release »,
 // démarrage de la nouvelle version à côté, passage de relais des bots,
 // bascule des nouvelles requêtes, puis arrêt de l'ancienne quand ses réponses en cours sont finies.
-// Aucune dépendance : Node 22.13+ uniquement.
+// Aucune dépendance : Node 22.19+ uniquement.
 
 import { fork, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
