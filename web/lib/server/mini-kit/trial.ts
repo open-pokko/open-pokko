@@ -172,6 +172,8 @@ export async function visit(html: string, { lang = "fr", data, signal }: { lang?
         }
         if (!frame) throw new Error("La page ne s'ouvre pas.");
         await frame.waitForFunction(() => document.readyState === "complete" && !!document.getElementById("root"));
+        // Sur une machine occupée, la page peut être prête sans être encore mise en page : aucun bouton n'est visible, et on ne toucherait à rien.
+        await frame.waitForFunction(() => document.body.checkVisibility(), null, { timeout: 3000 }).catch(() => {});
         await frame.waitForTimeout(120);
         return frame;
       };
