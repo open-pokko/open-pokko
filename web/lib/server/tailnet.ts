@@ -1,6 +1,8 @@
+import { execFile } from "node:child_process";
 import http from "node:http";
 import net from "node:net";
 import type { Duplex } from "node:stream";
+import { promisify } from "node:util";
 import { Agent, fetch as undiciFetch, ProxyAgent } from "undici";
 
 // Tailscale : le réseau privé qui relie Open-Pokko aux machines de l'utilisateur.
@@ -37,6 +39,18 @@ function local(method: string, route: string, body?: unknown, timeout = 8000): P
   });
 }
 
+// Sous Windows, le service de Tailscale veut savoir quel compte l'appelle, ce que Node ne sait pas lui dire : il refuse.
+// Son programme donne le même état. Gardé quelques secondes : le lancer prend du temps, et chaque requête vers une machine le demande.
+let seen: { at: number; status: Promise<any> } | undefined;
+function status(): Promise<any> {
+  if (process.platform !== "win32" || process.env.POKKO_TAILSCALE_SOCKET) return local("GET", "status");
+  if (!seen || Date.now() - seen.at > 5000) {
+    const asked = promisify(execFile)("tailscale", ["status", "--json"], { windowsHide: true, timeout: 8000, maxBuffer: 64 * 1024 ** 2 });
+    seen = { at: Date.now(), status: asked.then(({ stdout }) => JSON.parse(stdout)) };
+  }
+  return seen.status;
+}
+
 const STATES: Record<string, Tailnet["state"]> = { Running: "on", NeedsLogin: "login", NeedsMachineAuth: "approval" };
 
 export function readStatus(status: any, managed: boolean): Tailnet {
@@ -53,7 +67,7 @@ export function readStatus(status: any, managed: boolean): Tailnet {
 export async function tailnet(): Promise<Tailnet> {
   const managed = !!proxy();
   try {
-    return readStatus(await local("GET", "status"), managed);
+    return readStatus(await status(), managed);
   } catch {}
   return { state: "absent", managed, authUrl: "", network: "", machines: [] };
 }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -30,7 +31,7 @@ import { backups, noteTrouble, moveBackup, recovered, relay, setBackup, troubleK
 import { isCutOff } from "@/lib/server/ai";
 import { budgetFor, estimateTokens, fit, lighten, unburden } from "@/lib/server/budget";
 import { dates, evaluate } from "@/lib/server/calc";
-import { db } from "@/lib/server/db";
+import { db, logActivity } from "@/lib/server/db";
 import { firstMessages, forgetFrom, olderMessages, recentMessages, replaceable, searchMessages, startTopic, topicStart, transcript, undoTopic } from "@/lib/server/history";
 import { createServer } from "node:http";
 import { createHash as sha1 } from "node:crypto";
@@ -210,6 +211,35 @@ test("sauvegarde : une copie lisible, une seule par jour", () => {
   const copy = new DatabaseSync(file, { readOnly: true });
   assert.ok((copy.prepare("SELECT COUNT(*) AS n FROM users").get() as any).n > 0);
   copy.close();
+});
+
+test("base : des écritures rapides, et un seul fichier une fois l'app arrêtée", () => {
+  const dir = fs.mkdtempSync(path.join(process.env.POKKO_DATA_DIR!, "base-"));
+  // Un vrai processus qui écrit puis s'arrête, sans le ménage que font les tests à la fin.
+  const code = `
+    fs.rmdirSync(process.env.POKKO_DATA_DIR);
+    process.removeAllListeners("exit");
+    process.env.POKKO_DATA_DIR = ${JSON.stringify(dir)};
+    const { db, setSetting } = await import("@/lib/server/db");
+    setSetting("essai", 1);
+    console.log(db().prepare("PRAGMA journal_mode").get().journal_mode, fs.readdirSync(process.env.POKKO_DATA_DIR).length);
+    process.exit(0);`;
+  const said = execFileSync(process.execPath, ["--no-warnings", "--import", "./tests/setup.mjs", "--input-type=module", "-e", `import fs from "node:fs";${code}`], { cwd: path.resolve(import.meta.dirname, ".."), encoding: "utf8" });
+  assert.equal(said.trim(), "wal 3");
+  assert.deepEqual(fs.readdirSync(dir), ["pokko.db"]);
+});
+
+test("premiers messages : le plus ancien de chaque conversation, celles des autres à part", () => {
+  const [yann, iris] = [account("yann"), account("iris")];
+  const [a, b] = [insertAgent(yann, sanitizeConfig({ name: "Aki", type: "leader" })), insertAgent(yann, sanitizeConfig({ name: "Bo", type: "leader" }))];
+  assert.deepEqual(firstMessages(yann), {});
+  const add = (user: number, id: string, kind: string) => Number(logActivity(user, id, kind, { text: "x" }));
+  add(yann, a, "tokens");
+  const [reply, message] = [add(yann, a, "reply"), add(yann, b, "message")];
+  for (const id of [a, b]) for (const kind of ["message", "reply"]) add(yann, id, kind);
+  const other = add(iris, a, "message");
+  assert.deepEqual(firstMessages(yann), { [a]: reply, [b]: message });
+  assert.deepEqual(firstMessages(iris), { [a]: other });
 });
 
 test("notifications : seulement vers les services des navigateurs", () => {

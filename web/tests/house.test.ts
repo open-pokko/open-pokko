@@ -147,11 +147,12 @@ test("maison : deux images seulement, nommées dans le code, à l'empreinte exac
 });
 
 test("maison : seuls la route de l'administrateur et le démarrage du serveur y touchent, jamais un outil", () => {
-  const users = globSync("{app,lib,components,instrumentation.ts}/**/*.{ts,tsx}", { cwd: ROOT })
+  const files = (pattern: string) => globSync(pattern, { cwd: ROOT }).map((file) => file.replaceAll(path.sep, "/"));
+  const users = files("{app,lib,components,instrumentation.ts}/**/*.{ts,tsx}")
     .concat("instrumentation.ts")
     .filter((file) => /server\/house["']|\.\/house["']/.test(readFileSync(path.join(ROOT, file), "utf8")));
   assert.deepEqual(users.sort(), ["app/api/house/route.ts", "instrumentation.ts"]);
-  const docked = globSync("{app,lib}/**/*.{ts,tsx}", { cwd: ROOT }).filter((file) => /\/docker["']/.test(readFileSync(path.join(ROOT, file), "utf8")));
+  const docked = files("{app,lib}/**/*.{ts,tsx}").filter((file) => /\/docker["']/.test(readFileSync(path.join(ROOT, file), "utf8")));
   assert.deepEqual(docked.sort(), ["lib/server/burrows.ts", "lib/server/house.ts"]);
   const route = readFileSync(path.join(ROOT, "app/api/house/route.ts"), "utf8");
   assert.deepEqual([...route.matchAll(/export const \w+ = (\w+)\(/g)].map((m) => m[1]), ["admin", "admin"]);

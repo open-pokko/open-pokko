@@ -8,7 +8,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = path.resolve(import.meta.dirname, "..");
 // Une base de données neuve et jetable : jamais celle de l'instance.
 process.env.POKKO_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "pokko-test-"));
-process.on("exit", () => rmSync(process.env.POKKO_DATA_DIR, { recursive: true, force: true }));
+process.on("exit", () => {
+  // Windows n'efface pas un fichier ouvert.
+  if (globalThis.__pokkoDb?.isOpen) globalThis.__pokkoDb.close();
+  rmSync(process.env.POKKO_DATA_DIR, { recursive: true, force: true, maxRetries: 3 });
+});
 
 // Chaque fichier de tests relit les mêmes modules : gardés compilés, ils démarrent bien plus vite.
 enableCompileCache(path.join(ROOT, "node_modules/.cache/tests"));

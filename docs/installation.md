@@ -119,6 +119,7 @@ from a git clone of the repository:
 cd web
 npm ci
 PORT=3000 npm run serve       # POKKO_HOST=0.0.0.0 to listen on the network
+# Windows, in PowerShell: $env:PORT=3000; npm run serve
 ```
 
 The supervisor keeps the port open and passes requests on to the running Next server. In
@@ -167,4 +168,4 @@ These copies are on the same disk. To keep some elsewhere, connect a server (Con
 
 Without a server, download a copy now and then, along with the `secret.key` file (or the value of `POKKO_SECRET`). Without that key, the API keys and bot tokens can't be read.
 
-To go back to a copy: stop Open-Pokko, replace `pokko.db` with the copy, check that `secret.key` is still next to it, then start again.
+To go back to a copy: stop Open-Pokko, delete `pokko.db-wal` and `pokko.db-shm` if they are there, replace `pokko.db` with the copy, check that `secret.key` is still next to it, then start again.

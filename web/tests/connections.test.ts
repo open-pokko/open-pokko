@@ -24,6 +24,8 @@ const account = (name: string) => Number(db().prepare("INSERT INTO users (email,
 const opened: any[] = [];
 const listen = (server: any): Promise<number> => new Promise((done) => server.listen(0, "127.0.0.1", () => (opened.push(server), done(server.address().port))));
 after(() => opened.forEach((s) => (s.close(), s.closeAllConnections?.())));
+// Windows n'a pas de socket dans un dossier : un « pipe » tient le même rôle.
+const socketFile = (name: string) => (process.platform === "win32" ? `\\\\.\\pipe\\pokko-${process.pid}-${name}` : `${process.env.POKKO_DATA_DIR}/${name}`);
 const body = async (request: any) => {
   let text = "";
   for await (const chunk of request) text += chunk;
@@ -261,7 +263,7 @@ test("Tailscale : état lu, et passage par le proxy", async () => {
       onward.pipe(socket).pipe(onward);
     });
   });
-  const file = `${process.env.POKKO_DATA_DIR}/ts.sock`;
+  const file = socketFile("ts.sock");
   const daemon = http.createServer((_, r) => void r.end(JSON.stringify(status)));
   await new Promise<void>((done) => daemon.listen(file, () => (opened.push(daemon), done())));
   process.env.POKKO_TAILSCALE_SOCKET = file;
@@ -298,7 +300,7 @@ test("Tailscale : l'adresse sécurisée ferme les autres ports avant d'ouvrir, e
     if (route === "PATCH prefs") return json(Object.assign(state.prefs, sent));
     return state.broken ? json("non", 500) : json(null);
   });
-  const file = `${process.env.POKKO_DATA_DIR}/ts2.sock`;
+  const file = socketFile("ts2.sock");
   await new Promise<void>((done) => daemon.listen(file, () => (opened.push(daemon), done())));
   process.env.POKKO_TAILSCALE_SOCKET = file;
   try {
@@ -346,7 +348,7 @@ test("Tailscale : l'adresse publique des liens de partage ne laisse passer que l
     if (route === "PATCH prefs") return json(Object.assign(state.prefs, sent));
     return json(null);
   });
-  const file = `${process.env.POKKO_DATA_DIR}/ts3.sock`;
+  const file = socketFile("ts3.sock");
   await new Promise<void>((done) => daemon.listen(file, () => (opened.push(daemon), done())));
   process.env.POKKO_TAILSCALE_SOCKET = file;
   const host = "pokko.reseau.ts.net";
