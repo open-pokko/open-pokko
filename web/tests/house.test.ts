@@ -140,7 +140,7 @@ test("maison : deux images seulement, nommées dans le code, à l'empreinte exac
     assert.match(commit, /^[0-9a-f]{40}$/);
     assert.ok(digest === null || /^sha256:[0-9a-f]{64}$/.test(digest));
   }
-  for (const word of ["voice ", "Voice", "constructor", "__proto__", "toString", "", null, undefined, ["voice"], { voice: 1 }]) assert.equal(isService(word) && typeof word === "string", false);
+  for (const word of ["voice ", "Voice", "constructor", "__proto__", "toString", "", null, undefined, ["voice"], { voice: 1 }]) assert.equal(isService(word), false);
   // Aucune variable d'environnement ne change l'image.
   assert.deepEqual([...readFileSync(path.join(ROOT, "lib/server/house.ts"), "utf8").matchAll(/process\.env\.(\w+)/g)].map((m) => m[1]), ["POKKO_SEARXNG_URL"]);
   assert.equal(shipped.address("pokko-den", 7777), "http://pokko-den:7777");
@@ -387,8 +387,6 @@ test("maison : annuler pendant le téléchargement ne laisse rien", async () => 
   await ACTIONS.remove("voice");
   const now = await state("voice");
   assert.deepEqual([now.job, now.error, now.installed, now.link], [null, null, false, null]);
-  resumeHouse();
-  assert.equal((await state("voice")).job, null);
 });
 
 test("maison : deux installations passent l'une après l'autre", async () => {

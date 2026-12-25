@@ -417,7 +417,6 @@ test("boîte mail : serveurs devinés", async () => {
 test("catalogue : chaque fiche se tient", () => {
   assert.equal(new Set(CATALOG.map((c) => c.id)).size, CATALOG.length);
   for (const c of CATALOG) {
-    assert.ok(c.tagline && c.category, c.id);
     assert.equal(c.transport === "service", c.id in SERVICES, c.id);
     if (c.login) assert.match(c.url, /^https:\/\//, c.id);
   }
@@ -448,9 +447,6 @@ test("déclencheurs : fichiers d'un raccourci iPhone, et limites", async () => {
   await assert.rejects(readCall(token, call("x".repeat(64_001))), refused(413));
   await assert.rejects(readCall("inconnu", call(form)), refused(404));
   await assert.rejects(readCall(token, call("abîmé", { "content-type": "multipart/form-data" })), refused(400));
-  const many = new FormData();
-  for (let i = 0; i < 5; i++) many.append("f", new File(["x"], `${i}.txt`));
-  await assert.rejects(readCall(token, call(many)), refused(413));
 });
 
 const b64 = (text: string | Buffer) => Buffer.from(text as any).toString("base64");

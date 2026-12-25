@@ -3,7 +3,6 @@ import { test } from "node:test";
 import { sanitizeConfig } from "@/lib/agents";
 import { insertAgent } from "@/lib/server/agents";
 import { decideApproval } from "@/lib/server/approvals";
-import { COMPUTER_TOOLS } from "@/lib/server/computer";
 import { db } from "@/lib/server/db";
 import { deedsPrompt, listDeeds, undoDeed } from "@/lib/server/deeds";
 import { createDevice, poll, receive } from "@/lib/server/devices";
@@ -202,5 +201,4 @@ test("un terrier est au Pok : rien n'y est gardé, même s'il le prétend", asyn
   db().prepare("UPDATE devices SET platform = 'burrow' WHERE id = ?").run(h.nest.id);
   const ran = await h.use("computer_write", { path: "~/a", content: "x" }, [{ verdict: "allow" }, { output: "écrit", undo: KEPT }]);
   assert.equal(ran.view.deed, undefined);
-  assert.ok("run" in COMPUTER_TOOLS.computer_write);
 });

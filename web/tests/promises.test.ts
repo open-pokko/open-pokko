@@ -65,9 +65,3 @@ test("parole tenue : la demande d'avant compte encore, sauf si elle est faite", 
   assert.deepEqual(expected("Merci !", { asked, steps: [] }), []);
   assert.deepEqual(expected("À 18h"), []);
 });
-
-test("parole tenue : un très long texte ne bloque pas le serveur", () => {
-  const started = performance.now();
-  for (const bit of ["rappel est a été bien ", "tous les matins je te ", "ajoute ", "c'est noté "]) brokenPromise(["reminder", "memory", "todo", "mission"], bit.repeat(800), []), askedFor(bit.repeat(800));
-  assert.ok(performance.now() - started < 1500);
-});

@@ -4,6 +4,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import vm from "node:vm";
+import { gunzipSync } from "node:zlib";
 import { AppData, isIcon, MAX_DATA, readChanges, still, type Changes, type Values } from "@/lib/mini-apps";
 import { insertAgent } from "@/lib/server/agents";
 import { backup, listBackups } from "@/lib/server/backup";
@@ -189,7 +190,7 @@ test("mini-apps : la sauvegarde les emporte, l'export d'un Pok ne les contient p
   fs.rmSync(file);
   // Un Pok partagé n'emporte pas les données de la personne, et s'importe toujours.
   const { bytes } = exportPok(user, agent, true);
-  assert.doesNotMatch(Buffer.from(bytes).toString("latin1"), /mes-donnees-perso/);
+  assert.doesNotMatch(gunzipSync(bytes).toString("utf8"), /mes-donnees-perso/);
   const friend = account("ami");
   assert.ok(importPok(friend, bytes).id);
   assert.deepEqual(listMiniApps(friend), []);

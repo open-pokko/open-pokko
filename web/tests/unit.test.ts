@@ -163,7 +163,7 @@ test("conversations : pages, recherche, export, et chacun chez soi", () => {
   assert.equal(replaceable(leo, pip, last), null);
   forgetFrom(ana, pip, last);
   assert.equal(recentMessages(ana).at(-1).text, "réponse 128");
-  assert.ok(firstMessages(ana)[pip] < last);
+  assert.ok(firstMessages(ana)[pip] < older[0].id);
 });
 
 test("nouveau sujet : une coupure, qu'on peut défaire tant que rien n'est dit", () => {
@@ -788,16 +788,17 @@ test("teams : appels signés par Microsoft, propriétaire seulement", async () =
     assert.equal(posts[0].auth, "Bearer T");
     assert.equal(posts[0].url, "/emea/v3/conversations/conv-1/activities");
 
+    // Dans un canal, il ignore même son propriétaire : la prochaine réponse part dans la conversation privée.
+    assert.equal((await receive(pip, token({}), activity(owner, { conversation: { id: "canal", conversationType: "channel" } }))).status, 200);
     // Le propriétaire : réponse (ici : pas de modèle configuré), et l'endroit où répondre est retenu.
     assert.equal((await receive(pip, token({}), activity(owner.toUpperCase()))).status, 200);
-    await until(() => posts.length === 2);
+    await until(() => posts.length > 1);
+    assert.equal(posts[1].url, posts[0].url);
     assert.match(posts[1].body.text, /^⚠️/);
     const kept = JSON.parse((db().prepare("SELECT teams FROM agents WHERE id = ?").get(pip) as any).teams);
     assert.deepEqual(kept.ref, { serviceUrl, conversation: "conv-1" });
     await sendMessage("teams", kept, "Coucou **toi**");
     assert.equal(posts.at(-1).body.text, "Coucou **toi**");
-    // Conversation de groupe : ignorée.
-    assert.equal((await receive(pip, token({}), activity(owner, { conversation: { id: "c2", conversationType: "channel" } }))).status, 200);
     const card = approvalCard((x) => x, { id: "11111111-2222", title: "Envoyer", action: "Envoyer", status: "pending", details: [["À", "a@b.fr"]] });
     assert.equal(card.content.actions.length, 2);
   } finally {

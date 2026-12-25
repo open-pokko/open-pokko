@@ -14,7 +14,6 @@ import { doubledByMail, mailPrompt } from "@/lib/server/mailbox";
 import { attachGoogle, connectorTools, listConnectors, updateConnector } from "@/lib/server/mcp";
 import { decrypt } from "@/lib/server/secret";
 import { OPEN_SERVICE, slimTool, toolBox } from "@/lib/server/tool-choice";
-import { toolDefinitions } from "@/lib/server/tools";
 
 let n = 0;
 const someone = (config: any = {}) => {
@@ -218,14 +217,9 @@ test("peu d'outils : rien n'est rangé. Et une fiche trop longue est raccourcie 
   assert.ok(slim.function.parameters.properties.title.description.length < 170);
 });
 
-test("un invité ne voit ni les mails ni les services", () => {
-  const names = toolDefinitions("web", true, {}).map((t: any) => t.function.name);
-  assert.ok(!names.some((id: string) => id.startsWith("mail_") || id === OPEN_SERVICE));
-});
-
 // ── Une vraie conversation, avec un faux modèle ──
 type Turn = { tool?: string; args?: any; text?: string };
-async function talk(jo: any, text: string, play: (tools: string[], messages: any[], round: number) => Turn) {
+async function talk(jo: any, text: string, play: (tools: string[], messages: any[], round: number) => Turn, more = {}) {
   const requests: string[][] = [];
   const server = http.createServer(async (request, response) => {
     let raw = "";
@@ -244,7 +238,7 @@ async function talk(jo: any, text: string, play: (tools: string[], messages: any
   try {
     db().prepare("DELETE FROM providers").run();
     insertProvider({ name: "Faux", baseUrl: `http://127.0.0.1:${(server.address() as any).port}/v1`, apiKey: "x", models: ["demo"], defaultModel: "demo" } as any);
-    const run = await startConversation({ user: jo.user, row: jo.row, text, signal: new AbortController().signal });
+    const run = await startConversation({ user: jo.user, row: jo.row, text, signal: new AbortController().signal, ...more });
     return { reply: await run(), requests };
   } finally {
     db().prepare("DELETE FROM providers").run();
@@ -264,6 +258,25 @@ test("« récupère mes mails » : le modèle qui répond de tête est renvoyé 
   assert.equal(step.name, "mail_search");
   assert.deepEqual(step.mails.items.map((m: any) => m.account), ["pro@boite.fr", "jo@gmail.com"]);
   assert.doesNotMatch(reply.text, /Thunderbird/);
+});
+
+test("ni un inconnu sur Discord ni un membre de l'équipe n'atteint les mails et les services, même si le modèle insiste", async () => {
+  const [jo, lea] = [someone(), someone()];
+  attach(jo.id, "jo@gmail.com");
+  // Le même Pok et la même question : seule change la personne qui parle.
+  const ask = async (user: any, more = {}) => {
+    seen.length = 0;
+    const { reply, requests } = await talk({ user, row: jo.row }, "Lis-moi les derniers mails", (_tools, messages) => (messages.at(-1).role === "tool" ? { text: messages.at(-1).content } : { tool: "mail_search" }), more);
+    return { text: reply.text, offered: requests[0].filter((name) => name.startsWith("mail_") || name.includes("__") || name === OPEN_SERVICE), read: seen.length };
+  };
+  const own = await ask(jo.user);
+  assert.ok(own.offered.includes("mail_search") && own.read > 0);
+  // Sur Discord, le Pok répond avec le compte de son propriétaire : seul le refus au moment de l'appel protège ses mails.
+  const stranger = await ask(jo.user, { via: "discord", extra: { outsider: true, discordChannel: { id: "1" } } });
+  assert.deepEqual([stranger.offered, stranger.read], [[], 0]);
+  assert.match(stranger.text, /Réservé au propriétaire/);
+  const member = await ask(lea.user);
+  assert.deepEqual([member.offered, member.read], [[], 0]);
 });
 
 test("un service rangé : le modèle l'ouvre et s'en sert dans la même réponse, sans étape affichée", async () => {

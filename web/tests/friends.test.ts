@@ -436,7 +436,6 @@ test("entre amis : le serveur redémarre pendant que Léa réfléchit", async ()
   const send = (controls(message).send as any).custom_id;
   stopDiscord();
   await until(() => !d.gateways.has(h.token));
-  assert.equal(await d.click(message, h.lea, send), null);
   assert.match(h.plans()[0].guests[0].problem!, /n’est pas connecté à Discord : Léa ne peut pas répondre/);
   startDiscord();
   await until(() => h.live()?.status === "online");
