@@ -30,10 +30,35 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
+      # Même système, même Node, mêmes paquets : node_modules est repris tel quel au lieu d'être réinstallé.
+      - id: same
+        run: |
+          echo "key=$ImageOS-$(node --version)-${{ hashFiles('web/package-lock.json') }}" >> "$GITHUB_OUTPUT"
+          echo "day=$(date +%F)" >> "$GITHUB_OUTPUT"
+      - id: packages
+        uses: actions/cache@v6
+        with:
+          path: web/node_modules
+          key: packages-${{ steps.same.outputs.key }}
+      - if: steps.packages.outputs.cache-hit != 'true'
+        run: npm ci
+      # La compilation repart de celle de dev, gardée une fois par jour : seul ce qui a changé depuis est refait.
+      - id: compiled
+        uses: actions/cache/restore@v6
+        with:
+          path: web/.next/cache
+          key: next-${{ steps.same.outputs.key }}-${{ steps.same.outputs.day }}
+          restore-keys: next-${{ steps.same.outputs.key }}-
       - run: npm run typecheck
-      - run: npm test
+      # Les tests tournent à côté de la compilation : ils n'ont aucun port ni dossier en commun.
+      - id: tests
+        background: true
+        run: npm test
       - run: npm run build
       - run: npm run smoke
+      - wait: tests
+      - if: github.ref == 'refs/heads/dev' && steps.compiled.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: web/.next/cache
+          key: ${{ steps.compiled.outputs.cache-primary-key }}
