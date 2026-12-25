@@ -102,7 +102,7 @@ export function tryApp(html: string, options: { lang?: string; data?: Record<str
   return turn;
 }
 
-async function visit(html: string, { lang = "fr", data, signal }: { lang?: string; data?: Record<string, string>; signal?: AbortSignal }): Promise<Trial | null> {
+export async function visit(html: string, { lang = "fr", data, signal }: { lang?: string; data?: Record<string, string>; signal?: AbortSignal }): Promise<Trial | null> {
   const found = executable();
   if (!found) return null;
   let browser: Browser;
@@ -162,11 +162,13 @@ async function visit(html: string, { lang = "fr", data, signal }: { lang?: strin
       await page.goto(HOME);
       await page.evaluate((values) => void ((window as any).values = values), kept);
       const start = async () => {
+        // Sur une machine occupée, le cadre qu'on vient de fermer traîne encore un instant : ce n'est pas lui qu'on attend.
+        const before = page.frames();
         await page.evaluate((app) => (window as any).start(app), { html, dark: scheme === "dark", lang });
         let frame: Frame | undefined;
         for (let i = 0; i < 50 && !frame; i++) {
           await page.waitForTimeout(40);
-          frame = page.frames().find((f) => f.url().endsWith("/mini-app.html"));
+          frame = page.frames().find((f) => !before.includes(f) && f.url().endsWith("/mini-app.html"));
         }
         if (!frame) throw new Error("La page ne s'ouvre pas.");
         await frame.waitForFunction(() => document.readyState === "complete" && !!document.getElementById("root"));
