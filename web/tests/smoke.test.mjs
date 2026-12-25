@@ -13,8 +13,10 @@ const data = mkdtempSync(path.join(os.tmpdir(), "pokko-smoke-"));
 let app, ai, origin;
 let cookie = "";
 let cuts = 0;
-let seen = []; // ce que le modèle a reçu en dernier
+let seen = []; // ce que le modèle a reçu en dernier dans une conversation
 let broken = null; // la panne du fournisseur principal : "limite", "milieu"
+let gate = Promise.withResolvers(); // « lent » : la réponse reste au milieu tant que le test n'ouvre pas
+gate.resolve();
 
 // Réécrire une mini-app : une première réponse coupée au milieu, puis la bonne.
 let rewrites = 0;
@@ -30,9 +32,9 @@ async function answer(request, response) {
   if (request.url.endsWith("/models")) return response.setHeader("content-type", "application/json").end(JSON.stringify({ data: [{ id: "demo", context_length: 8192 }, { id: "autre" }] }));
   const { messages, stream } = JSON.parse(raw);
   const asked = String(messages.findLast((m) => m.role === "user")?.content ?? "");
-  seen = messages;
   if (broken === "limite") return response.writeHead(429, { "retry-after": "600" }).end(JSON.stringify({ error: { message: "Trop de requêtes" } }));
   if (!stream) return response.setHeader("content-type", "application/json").end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "D’accord." } }] }));
+  seen = messages;
   response.setHeader("content-type", "text/event-stream");
   const send = (delta, finish_reason) => response.write(`data: ${JSON.stringify({ choices: [{ delta, finish_reason }] })}\n\n`);
   if (broken === "milieu") {
@@ -66,7 +68,7 @@ async function answer(request, response) {
     // Une réponse qui prend son temps : de quoi fermer la page, puis revenir.
     send({ reasoning_content: "Je réfléchis. " });
     send({ content: "Début. " });
-    await new Promise((done) => setTimeout(done, 1500));
+    await Promise.race([gate.promise, new Promise((done) => response.on("close", done))]);
     send({ content: "Fin." }, "stop");
   } else {
     send({ content: "Bien " });
@@ -95,10 +97,10 @@ const telegram = http.createServer(async (request, response) => {
   response.setHeader("content-type", "application/json").end(JSON.stringify({ ok: true, result }));
 });
 async function until(find) {
-  for (let i = 0; i < 100; i++) {
+  for (const end = Date.now() + 10_000; Date.now() < end; ) {
     const found = await find();
     if (found) return found;
-    await new Promise((done) => setTimeout(done, 100));
+    await new Promise((done) => setTimeout(done, 20));
   }
   assert.fail("rien n'est arrivé");
 }
@@ -117,12 +119,6 @@ shelf["/catalog.json"] = seal({ format: "pokapp-catalog", version: 1, issued: Da
 const shop = http.createServer((request, response) => (shelf[request.url] ? response.end(shelf[request.url]) : response.writeHead(404).end()));
 
 const listen = (server) => new Promise((done) => server.listen(0, "127.0.0.1", () => done(server.address().port)));
-async function freePort() {
-  const probe = http.createServer();
-  const port = await listen(probe);
-  await new Promise((done) => probe.close(done));
-  return port;
-}
 
 async function call(route, method = "GET", body, headers = {}) {
   const response = await fetch(`${origin}/${route}`, { method, headers: { origin, cookie, "content-type": "application/json", ...headers }, body: body && JSON.stringify(body) });
@@ -141,14 +137,19 @@ before(async () => {
   ai = http.createServer(answer);
   const telegramPort = await listen(telegram);
   const shopPort = await listen(shop);
-  const port = await freePort();
-  origin = `http://127.0.0.1:${port}`;
-  app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(port)], { cwd: WEB, env: { ...process.env, POKKO_DATA_DIR: data, POKKO_TELEGRAM_API: `http://127.0.0.1:${telegramPort}`, POKKO_APPS_URL: `http://127.0.0.1:${shopPort}/catalog.json`, POKKO_APPS_KEY: key.public }, stdio: ["ignore", "ignore", "inherit"] });
+  app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "0"], { cwd: WEB, env: { ...process.env, POKKO_DATA_DIR: data, POKKO_RETRY_PAUSE_MS: "20", POKKO_TELEGRAM_API: `http://127.0.0.1:${telegramPort}`, POKKO_APPS_URL: `http://127.0.0.1:${shopPort}/catalog.json`, POKKO_APPS_KEY: key.public }, stdio: ["ignore", "pipe", "inherit"] });
   const aiPort = await listen(ai);
-  for (let i = 0; i < 100; i++) {
-    if (await fetch(`${origin}/api/setup`).then((r) => r.ok, () => false)) break;
-    await new Promise((done) => setTimeout(done, 200));
-  }
+  // L'app choisit son port et l'affiche : en réserver un d'avance laisse le temps à un autre programme de le prendre.
+  origin = await new Promise((done, fail) => {
+    let said = "";
+    app.stdout.on("data", (text) => {
+      said += text;
+      const address = said.match(/(http:\/\/127\.0\.0\.1:\d+)\s/);
+      if (address) done(address[1]);
+    });
+    app.on("exit", () => fail(new Error(`l'app ne démarre pas : ${said}`)));
+  });
+  await until(() => fetch(`${origin}/api/setup`).then((r) => r.ok, () => false));
   await json("api/auth", "POST", { mode: "register", name: "Ana", email: "ana@example.com", password: "motdepasse" });
   await json("api/providers", "POST", { name: "Faux", baseUrl: `http://127.0.0.1:${aiPort}/v1`, apiKey: "clé" });
 });
@@ -477,12 +478,14 @@ test("un groupe : chacun répond, et la page d'après s'en souvient", async () =
 
 test("quitter la conversation n'arrête pas la réponse : on la retrouve en revenant", async () => {
   const id = await hire("Lia");
+  gate = Promise.withResolvers();
   // La question part, la page lit un morceau de la réponse puis se ferme (on quitte la conversation).
   const first = await call("api/chat", "POST", { agentId: id, text: "réponds lent" }, {}).catch(() => null);
   assert.ok(first);
   await first.body.cancel();
   // Elle revient : le serveur rejoue ce qui est arrivé, puis suit la fin en direct.
   const back = await call(`api/chat?agentId=${id}`);
+  gate.resolve();
   const events = (await back.text()).trim().split("\n").map((line) => JSON.parse(line));
   assert.equal(events[0].type, "resume");
   // Le Pok sait qu'il peut montrer de vrais graphiques : il n'en dessine pas en texte.
@@ -500,17 +503,16 @@ test("quitter la conversation n'arrête pas la réponse : on la retrouve en reve
 
 test("le bouton Arrêter coupe une réponse en cours, même depuis une autre page", async () => {
   const id = await hire("Max");
+  // Fermé jusqu'au bout : seul le bouton peut finir cette réponse.
+  gate = Promise.withResolvers();
   const response = await call("api/chat", "POST", { agentId: id, text: "réponds lent" });
   await response.body.cancel();
   // Une seconde question sur le même Pok attend la fin de la première.
   assert.equal((await call("api/chat", "POST", { agentId: id, text: "encore" })).status, 409);
   await call("api/chat", "DELETE", { agentId: id });
-  for (let i = 0; i < 40; i++) {
-    const lines = (await (await call(`api/chat?agentId=${id}`)).text()).trim().split("\n").map((line) => JSON.parse(line));
-    if (lines[0].type === "none") return;
-    await new Promise((done) => setTimeout(done, 100));
-  }
-  assert.fail("la réponse n'a pas été arrêtée");
+  await until(async () => {
+    for await (const chunk of (await call(`api/chat?agentId=${id}`)).body) return Buffer.from(chunk).toString().startsWith('{"type":"none"');
+  });
 });
 
 test("la fenêtre de contexte : celle du fournisseur, ou celle qu'on fixe", async () => {
@@ -536,10 +538,8 @@ test("la fenêtre de contexte : celle du fournisseur, ou celle qu'on fixe", asyn
 test("une longue conversation : les anciens échanges sont résumés, et le résumé suit", async () => {
   const id = await hire("Noa");
   for (let i = 0; i < 7; i++) await chat(id, `message ${i}`);
-  // Le résumé se fait après la réponse, sans que personne l'attende.
-  await new Promise((done) => setTimeout(done, 1500));
-  await chat(id, "et la suite ?");
-  assert.match(seen[0].content, /Résumé de ce qui s'est dit plus tôt/);
+  // Le résumé se fait après la réponse, sans que personne l'attende : on redemande jusqu'à le voir.
+  await until(async () => (await chat(id, "et la suite ?"), /Résumé de ce qui s'est dit plus tôt/.test(seen[0].content)));
   assert.match(seen[0].content, /D’accord\./);
   // Effacer la conversation efface aussi son résumé.
   await json(`api/agents/${id}`, "PATCH", { clearMessages: true });
@@ -551,12 +551,14 @@ test("un groupe qui discute : fermer la page ne coupe rien, on retrouve la discu
   const a = await hire("Gaia");
   const b = await hire("Hugo");
   const { id } = await json("api/groups", "POST", { name: "Duo", agents: [a, b] });
+  gate = Promise.withResolvers();
   const response = await call(`api/groups/${id}/chat`, "POST", { text: "réponds lent @tous" });
   assert.equal(response.status, 200);
   await response.body.cancel();
   // Une seconde demande attend la fin de la première.
   assert.equal((await call(`api/groups/${id}/chat`, "POST", { text: "encore" })).status, 409);
   const back = await call(`api/groups/${id}/chat`);
+  gate.resolve();
   const events = (await back.text()).trim().split("\n").map((line) => JSON.parse(line));
   assert.equal(events[0].type, "resume");
   assert.ok(events.some((e) => e.type === "said"));

@@ -25,6 +25,8 @@ jobs:
     timeout-minutes: 15
     env:
       NEXT_TELEMETRY_DISABLED: "1"
+      # Le Chromium de GitHub ne démarre pas avec son bac à sable, Chrome si : sans lui, l'essai des mini-apps ne tourne pas.
+      POKKO_BROWSER_PATH: /usr/bin/google-chrome
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

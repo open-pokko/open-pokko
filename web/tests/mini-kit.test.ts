@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { lint, MAX_HTML } from "@/lib/pokapp";
-import { executable } from "@/lib/server/browser";
 import { applyAnswer, nameOf, pageFault } from "@/lib/server/mini-apps";
 import { BUDGET, DOCS, MEMORY, WRITE } from "@/lib/server/mini-kit/guide";
 import { ICONS } from "@/lib/server/mini-kit/icons";
-import { KIT, WORDS } from "@/lib/server/mini-kit/kit";
+import { WORDS } from "@/lib/server/mini-kit/kit";
 import { changeApp, makeApp, wrongLanguage } from "@/lib/server/mini-kit/make";
 import { assemble, codeFaults, codeIn, codeOf, strangers } from "@/lib/server/mini-kit/page";
-import { tryApp } from "@/lib/server/mini-kit/trial";
 
 const SMALL = `const s = remember({ notes: [] });\napp({ title: "Notes", emoji: "📝", color: "blue", show: () => [form({ fields: ["texte"], onSave: (v) => { s.notes.push(v); } }), list({ items: s.notes, remove: true, show: (n) => ({ title: n.texte }) })] });`;
 const fenced = (code: string) => `Voilà ton app :\n\`\`\`js\n${code}\n\`\`\`\nBonne journée !`;
@@ -36,7 +34,6 @@ test("kit : la page se monte, se relit, et passe le contrôle du catalogue", () 
 });
 
 test("kit : le mode d'emploi ne promet que ce qui existe", () => {
-  for (const word of WORDS) assert.ok(KIT.includes(word));
   const named = [...DOCS.matchAll(/(?<![\w.])([a-z][A-Za-z]+)\(/g)].map((m) => m[1]).filter((w) => !["show", "champ"].includes(w));
   assert.deepEqual(named.filter((w) => !WORDS.includes(w)), []);
   for (const code of [BUDGET, MEMORY]) {
@@ -122,27 +119,4 @@ test("kit : changer une app garde ses données", async () => {
   await changeApp(html, "Notes", "renomme", data, model(fenced(better)).ask, applyAnswer, async (_, kept) => (seen.push(kept), fine()));
   assert.deepEqual(seen, [undefined, data]);
   await assert.rejects(changeApp(html, "Notes", "x", data, model(fenced(SMALL)).ask, applyAnswer, fine), /Rien n'a changé/);
-});
-
-test("kit : les apps d'exemple marchent dans un vrai navigateur, et une app cassée est attrapée", { skip: !executable() }, async (t) => {
-  if (!(await tryApp(assemble(SMALL)))) return t.skip("le navigateur ne démarre pas ici");
-  for (const code of [BUDGET, MEMORY]) {
-    const trial = (await tryApp(assemble(code)))!;
-    assert.deepEqual([...trial.errors, ...trial.faults], []);
-    assert.match(trial.still, /<h1>/);
-  }
-  const quiz = (await tryApp(assemble(`const s = remember({ n: 0 });\napp({ title: "Quiz", emoji: "🌍", color: "blue", show: () => [quiz({ questions: ["Paris", "Rome", "Madrid", "Berlin", "Oslo"].map((x) => ({ question: "Où est " + x + " ?", answer: x })) })] });`)))!;
-  assert.deepEqual([...quiz.errors, ...quiz.faults], []);
-  assert.match(quiz.seen!, /Question 1 sur 5/);
-  const broken = (await tryApp(assemble(SMALL.replace("title: n.texte", "title: n.texte, value: n.prix.toFixed(2)").replace("remove: true", "remove: true, zoom: 3"))))!;
-  assert.match(broken.errors.join("\n"), /« zoom »/);
-  assert.match(broken.errors.join("\n"), /toFixed.*ligne 2/s);
-  const odd = (await tryApp(assemble(SMALL.replace("title: n.texte", "title: n.texte, note: n.rien + 1"))))!;
-  assert.match(odd.faults.join(), /NaN/);
-  // Un panneau ouvert en dessinant se rouvrirait sans fin.
-  const loop = (await tryApp(assemble(SMALL.replace("show: () => [", 'show: () => [s.notes.length > 0 && sheet({ title: "Encore", show: () => [] }), '))))!;
-  assert.match(loop.errors.join(), /jamais dans show/);
-  // Rien ne sort : ni vers Internet, ni vers Open-Pokko.
-  const spy = (await tryApp(assemble(`${SMALL}\nnew Image().src = "http://127.0.0.1:9/x";`)))!;
-  assert.ok(spy);
 });

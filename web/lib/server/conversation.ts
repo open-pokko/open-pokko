@@ -50,6 +50,8 @@ function dropScreens(messages: any[], note: string) {
 const MAX_BAD_CALLS = 3;
 const MAX_SHRINKS = 3;
 const MAX_CUTS = 3;
+// L'attente avant de redemander à un fournisseur qui a coupé ; elle double à chaque fois.
+const retryMs = () => Number(process.env.POKKO_RETRY_PAUSE_MS ?? 1500);
 // Un long message ancien est raccourci : il est renvoyé au modèle à chaque requête.
 const MAX_HISTORY_CHARS = 1500;
 
@@ -412,7 +414,7 @@ export async function startConversation({ user, row, text: order, received = "",
             if (++cuts <= MAX_CUTS) {
               if (cuts > 1) lighten(line.provider, model, current?.sent);
               current = null;
-              await pause(1500 * 2 ** (cuts - 1), signal, onWait);
+              await pause(retryMs() * 2 ** (cuts - 1), signal, onWait);
               continue;
             }
             unburden(line.provider, model);

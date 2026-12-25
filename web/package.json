@@ -8,7 +8,7 @@
     "start": "next start -H 127.0.0.1",
     "serve": "node scripts/serve.mjs",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --disable-warning=ExperimentalWarning --import ./tests/setup.mjs --test tests/unit.test.ts tests/connections.test.ts tests/groups.test.ts tests/deeds.test.ts tests/trial.test.ts tests/friends.test.ts tests/house.test.ts tests/google-accounts.test.ts tests/mails-outils.test.ts tests/promises.test.ts tests/mini-apps.test.ts tests/mini-app-shop.test.ts tests/mini-kit.test.ts tests/display.test.ts",
+    "test": "node --disable-warning=ExperimentalWarning --import ./tests/setup.mjs --test tests/browser.test.ts tests/unit.test.ts tests/connections.test.ts tests/groups.test.ts tests/deeds.test.ts tests/trial.test.ts tests/friends.test.ts tests/house.test.ts tests/google-accounts.test.ts tests/mails-outils.test.ts tests/promises.test.ts tests/mini-apps.test.ts tests/mini-app-shop.test.ts tests/mini-kit.test.ts tests/display.test.ts",
     "smoke": "node --test tests/smoke.test.mjs"
   },
   "dependencies": {

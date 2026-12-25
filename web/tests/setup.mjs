@@ -1,6 +1,6 @@
 // Permet à Node de lire lib/ tel quel : raccourci « @/ », imports sans extension, JSON. Aucune dépendance.
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { registerHooks } from "node:module";
+import { enableCompileCache, registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -9,6 +9,9 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 // Une base de données neuve et jetable : jamais celle de l'instance.
 process.env.POKKO_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "pokko-test-"));
 process.on("exit", () => rmSync(process.env.POKKO_DATA_DIR, { recursive: true, force: true }));
+
+// Chaque fichier de tests relit les mêmes modules : gardés compilés, ils démarrent bien plus vite.
+enableCompileCache(path.join(ROOT, "node_modules/.cache/tests"));
 
 registerHooks({
   resolve(specifier, context, next) {
