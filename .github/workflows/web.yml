@@ -4,7 +4,8 @@ name: Web
 
 on:
   push:
-    branches: [main, dev]
+    # main ne reçoit que des commits déjà testés : sur dev, et dans la pull request qui les y amène.
+    branches: [dev]
   pull_request:
   workflow_dispatch:
 
