@@ -24,6 +24,8 @@ const DATA = path.resolve(process.env.POKKO_DATA_DIR || path.join(WEB, "data"));
 const DRAIN_MS = 15 * 60_000; // une réponse d'IA en cours peut durer jusqu'à 15 min
 const KEEP_RELEASES = 2;
 
+const WINDOWS = process.platform === "win32";
+
 const log = (...args) => console.log(`[pokko] ${new Date().toLocaleTimeString("fr-FR")}`, ...args);
 
 // ── État ──
@@ -48,7 +50,8 @@ function note(line) {
 
 function run(command, args, { cwd = WEB, quiet = false } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1", FORCE_COLOR: "0" }, shell: process.platform === "win32" });
+    // Sous Windows, npm et npx sont des scripts : il leur faut un shell. Pas git, dont les « %h » y passeraient pour des variables.
+    const child = spawn(command, args, { cwd, env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1", FORCE_COLOR: "0" }, shell: WINDOWS && command !== "git", windowsHide: true });
     let out = "";
     const take = (chunk) => {
       out += chunk;
@@ -100,7 +103,13 @@ function saveCurrent(release) {
     .map((d) => ({ id: d.name, t: fs.statSync(path.join(RELEASES, d.name)).mtimeMs }))
     .sort((a, b) => b.t - a.t);
   for (const [i, d] of all.entries()) {
-    if (i >= KEEP_RELEASES && !keep.has(d.id)) fs.rmSync(path.join(RELEASES, d.id), { recursive: true, force: true });
+    if (i < KEEP_RELEASES || keep.has(d.id)) continue;
+    try {
+      fs.rmSync(path.join(RELEASES, d.id), { recursive: true, force: true, maxRetries: 3 });
+    } catch (error) {
+      // Windows garde un fichier encore ouvert (antivirus, version qui finit de s'arrêter) : ce sera pour la prochaine fois.
+      log(`ancienne version ${d.id} pas encore effacée :`, error.code);
+    }
   }
 }
 
@@ -175,12 +184,15 @@ async function startWorker(release, { standby }) {
   return worker;
 }
 
+// Sous Windows, SIGTERM tue sans prévenir. Couper le canal laisse le serveur fermer sa base (voir lib/server/update.ts).
+const stop = (proc) => (WINDOWS && proc.connected ? proc.disconnect() : proc.kill("SIGTERM"));
+
 // Arrête une ancienne version quand ses réponses en cours (flux d'IA) sont terminées.
 async function retire(worker) {
   worker.retiring = true;
   const end = Date.now() + DRAIN_MS;
   while (worker.inflight > 0 && Date.now() < end) await new Promise((r) => setTimeout(r, 500));
-  worker.proc.kill("SIGTERM");
+  stop(worker.proc);
   setTimeout(() => worker.proc.exitCode === null && worker.proc.kill("SIGKILL"), 10_000).unref();
   log(`ancienne version ${worker.release.commit} arrêtée`);
 }
@@ -360,11 +372,19 @@ function shutdown() {
   shuttingDown = true;
   log("arrêt…");
   server.close();
-  for (const w of workers) w.proc.kill("SIGTERM");
+  for (const w of workers) stop(w.proc);
   setTimeout(() => process.exit(0), 3000).unref();
 }
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
+// Fermer la fenêtre du terminal, sous Windows. Ailleurs, ce signal doit pouvoir être ignoré (nohup).
+if (WINDOWS) process.on("SIGHUP", shutdown);
+
+server.on("error", (error) => {
+  const why = { EADDRINUSE: "ce port est déjà pris", EACCES: "le système réserve ce port" }[error.code] ?? error.message;
+  log(`impossible d’écouter sur http://${HOST}:${PORT} : ${why}. Choisis-en un autre avec PORT.`);
+  process.exit(1);
+});
 
 server.listen(PORT, HOST, async () => {
   log(`superviseur à l’écoute sur http://${HOST}:${PORT}`);

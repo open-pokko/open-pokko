@@ -340,7 +340,7 @@ Chaque Pok peut avoir un vrai navigateur : active **Navigateur** dans son carnet
 - Les membres de ton équipe et les invités sur Discord n'y ont pas accès.
 - Chaque page lue consomme des tokens : un petit modèle gratuit atteint vite ses limites.
 
-Il faut Chrome ou Chromium sur le serveur (l'image Docker l'inclut). `POKKO_BROWSER_PATH` indique un exécutable précis.
+Il faut Chrome ou Chromium sur le serveur (l'image Docker l'inclut). Sous Windows, Edge convient aussi. `POKKO_BROWSER_PATH` indique un exécutable précis.
 
 ## Les fichiers
 

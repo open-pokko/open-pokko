@@ -337,7 +337,7 @@ Each Pok can have a real browser: turn on **Browser** in its notebook. Ask it to
 - Team members and guests on Discord have no access to it.
 - Each page read uses tokens: a small free model quickly reaches its limits.
 
-Chrome or Chromium is needed on the server (the Docker image includes it). `POKKO_BROWSER_PATH` points to a specific executable.
+Chrome or Chromium is needed on the server (the Docker image includes it). On Windows, Edge works too. `POKKO_BROWSER_PATH` points to a specific executable.
 
 ## Files
 

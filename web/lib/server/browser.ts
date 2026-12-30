@@ -23,9 +23,17 @@ type Session = { context: BrowserContext; page: Page; elements: Element[]; used:
 const state = (): { browser?: Promise<Browser>; sessions: Map<string, Promise<Session>>; timer?: NodeJS.Timeout } =>
   ((globalThis as any).__pokkoBrowser ??= { sessions: new Map() });
 
+// Sous Windows, Chrome et Edge s'installent pour tout le PC ou pour un seul compte.
+const WINDOWS = ["Google\\Chrome\\Application\\chrome.exe", "Chromium\\Application\\chrome.exe", "Microsoft\\Edge\\Application\\msedge.exe"];
+const onWindows = () => {
+  const folders = [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA].filter(Boolean);
+  return WINDOWS.flatMap((exe) => folders.map((folder) => `${folder}\\${exe}`));
+};
+
 export function executable() {
   const paths = [
     process.env.POKKO_BROWSER_PATH,
+    ...(process.platform === "win32" ? onWindows() : []),
     "/usr/bin/chromium",
     "/usr/bin/chromium-browser",
     "/usr/bin/google-chrome-stable",

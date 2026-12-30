@@ -40,8 +40,16 @@ export function recentMessages(userId: number) {
 }
 
 // Le tout premier message de chaque conversation : l'app sait s'il en reste à charger.
-export const firstMessages = (userId: number) =>
-  Object.fromEntries(db().prepare(`SELECT agent_id, MIN(id) AS id FROM activity WHERE user_id = ? AND ${SPOKEN} GROUP BY agent_id`).all(userId).map((r: any) => [r.agent_id, r.id]));
+// Redemandé toutes les 5 s : on saute d'un Pok au suivant dans l'index, au lieu de relire tous les messages.
+const FIRST = `
+  WITH RECURSIVE poks(kind, id) AS (
+    SELECT value, (SELECT MIN(agent_id) FROM activity WHERE user_id = :user AND kind = value) FROM json_each('["message", "reply"]')
+    UNION ALL
+    SELECT kind, (SELECT MIN(agent_id) FROM activity WHERE user_id = :user AND kind = poks.kind AND agent_id > poks.id) FROM poks WHERE id IS NOT NULL
+  )
+  SELECT id AS agent_id, MIN((SELECT MIN(id) FROM activity WHERE user_id = :user AND kind = poks.kind AND agent_id = poks.id)) AS id
+  FROM poks WHERE id IS NOT NULL GROUP BY poks.id`;
+export const firstMessages = (userId: number) => Object.fromEntries(db().prepare(FIRST).all({ user: userId }).map((r: any) => [r.agent_id, r.id]));
 
 // Les messages d'avant `before` : une page, ou tout depuis `from` (avec un peu de contexte).
 export function olderMessages(userId: number, agentId: string, before: number, from?: number) {

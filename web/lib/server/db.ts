@@ -11,6 +11,9 @@ function open() {
   db.exec(`
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = 5000;
+  `);
+  quickWrites(db);
+  db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY,
       email TEXT NOT NULL UNIQUE,
@@ -386,7 +389,20 @@ function open() {
     );
   `);
   migrate(db);
+  // Fermée proprement, la base tient de nouveau dans un seul fichier.
+  process.once("exit", () => db.isOpen && db.close());
   return db;
+}
+
+// Chaque écriture bloque tout le serveur. En WAL, elle s'ajoute à la fin d'un fichier au lieu d'attendre le disque
+// plusieurs fois : des millisecondes en moins à chaque message, surtout sous Windows. Une coupure de courant peut
+// faire perdre les toutes dernières écritures, jamais abîmer la base.
+function quickWrites(db) {
+  try {
+    if (db.prepare("PRAGMA journal_mode = WAL").get().journal_mode === "wal") db.exec("PRAGMA synchronous = NORMAL");
+  } catch {
+    // Un autre processus écrit en ce moment (next build, mise à jour à chaud) : on garde le mode d'avant, on réessaiera au prochain démarrage.
+  }
 }
 
 // Met à niveau une base créée par une version précédente.

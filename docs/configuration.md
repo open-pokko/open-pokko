@@ -16,7 +16,7 @@ deployment. With Docker, put them in `.env` at the root (template: `.env.example
 | `POKKO_PUBLIC_URL` | Public address, for the preview of shared links (Discord, Telegram, X…) | address of the request (`Host`, `X-Forwarded-Host/Proto`) |
 | `POKKO_SHARE_URL` | Public address of your instance, for [mini-app share links](mini-apps.md#share-one-with-a-link), if it is already on the Internet | Tailscale Funnel, port 8443 |
 | `COMPOSE_PROFILES` | `tailscale`: starts the [Tailscale](connectors.md#tailscale) container. `burrows`: allows one-click install of [desktops](computer.md), voice and notes. Several: separated by commas (Docker) | empty |
-| `POKKO_TAILSCALE_SOCKET` | Tailscale socket | `/var/run/tailscale/tailscaled.sock` |
+| `POKKO_TAILSCALE_SOCKET` | Tailscale socket | `/var/run/tailscale/tailscaled.sock`; on Windows, the `tailscale` command |
 | `POKKO_TAILSCALE_PROXY` | Tailscale HTTP proxy; when given, the app can also sign in to it and leave it | set by Docker |
 | `POKKO_APPS_URL` | Address of another [mini-app catalog](mini-apps.md#another-catalog) (its `catalog.json`) | the one of Open-Pokko |
 | `POKKO_APPS_KEY` | Public key of that catalog | none |
@@ -49,6 +49,7 @@ Everything is in the data folder:
 | File | Contents |
 |---|---|
 | `pokko.db` | accounts, sessions, agents, activity, approvals, providers (SQLite) |
+| `pokko.db-wal`, `pokko.db-shm` | the latest writes, while Open-Pokko runs. They go away when it stops: never copy `pokko.db` without them |
 | `secret.key` | encryption key, if `POKKO_SECRET` isn't set |
 
 Passwords are hashed (scrypt). Bot tokens and API keys are encrypted with AES-256-GCM using the key
